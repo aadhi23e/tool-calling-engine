@@ -40,6 +40,7 @@ class ToolOrchestrator:
 
         return definitions
 
+    
     async def run(
         self,
         messages: list[dict[str, Any]],
@@ -48,7 +49,7 @@ class ToolOrchestrator:
         tool_definitions = self._build_tool_definitions()
         total_tool_calls = 0
 
-        for _ in range(self.max_tool_rounds + 1):
+        for round_index in range(self.max_tool_rounds + 1):
             response = await self.provider.chat(
                 messages=conversation,
                 tools=tool_definitions,
@@ -69,7 +70,20 @@ class ToolOrchestrator:
                     "error": None,
                 }
 
-            # Execute every tool requested in this model response.
+            # Allow one final model response after the last
+            # permitted tool round, but don't execute more tools.
+            if round_index == self.max_tool_rounds:
+                return {
+                    "success": False,
+                    "content": "",
+                    "tool_calls": total_tool_calls,
+                    "messages": conversation,
+                    "error": (
+                        "Maximum tool-calling rounds reached. "
+                        "The model did not produce a final response."
+                    ),
+                }
+
             for tool_call in tool_calls:
                 function = tool_call.get("function", {})
                 tool_name = function.get("name", "")
@@ -98,13 +112,4 @@ class ToolOrchestrator:
                     }
                 )
 
-        return {
-            "success": False,
-            "content": "",
-            "tool_calls": total_tool_calls,
-            "messages": conversation,
-            "error": (
-                "Maximum tool-calling rounds reached. "
-                "The model did not produce a final response."
-            ),
-        }
+        raise RuntimeError("Unexpected orchestrator state.")
