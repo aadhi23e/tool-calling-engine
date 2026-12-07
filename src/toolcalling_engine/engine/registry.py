@@ -3,13 +3,19 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from pydantic import BaseModel
+
 
 @dataclass
 class RegisteredTool:
     name: str
     description: str
-    parameters: dict[str, Any]
+    args_schema: type[BaseModel]
     function: Callable[..., Any]
+
+    @property
+    def parameters(self) -> dict[str, Any]:
+        return self.args_schema.model_json_schema()
 
 
 class ToolRegistry:
@@ -20,7 +26,7 @@ class ToolRegistry:
         self,
         name: str,
         description: str,
-        parameters: dict[str, Any],
+        args_schema: type[BaseModel],
         function: Callable[..., Any],
     ) -> None:
         if not name.strip():
@@ -29,17 +35,20 @@ class ToolRegistry:
         if not description.strip():
             raise ValueError("Tool description cannot be empty.")
 
+        if not isinstance(args_schema, type) or not issubclass(
+            args_schema, BaseModel
+        ):
+            raise TypeError("args_schema must be a Pydantic model class.")
+
         if name in self._tools:
             raise ValueError(f"Tool '{name}' is already registered.")
 
-        tool = RegisteredTool(
+        self._tools[name] = RegisteredTool(
             name=name,
             description=description,
-            parameters=parameters,
+            args_schema=args_schema,
             function=function,
         )
-
-        self._tools[name] = tool
 
     def get_tool(self, name: str) -> RegisteredTool:
         if name not in self._tools:
